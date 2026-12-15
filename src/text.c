@@ -76,6 +76,8 @@ static void text_prepare_line(struct text* text) {
 
   text->bounds = CTLineGetBoundsWithOptions(text->line.line,
                                             kCTLineBoundsUseGlyphPathBounds);
+  CGFloat ink_x = text->bounds.origin.x;
+  CGFloat ink_width = text->bounds.size.width;
 
   // extra 1px padding for width and height to prevent clipping
   text->bounds.size.width = (uint32_t) (text->bounds.size.width + 1.5);
@@ -89,6 +91,13 @@ static void text_prepare_line(struct text* text) {
     text->width = (uint32_t) (typographic_width + 0.5);
   else
     text->width = text->bounds.size.width;
+
+  // The width above is sized to the glyph ink, but CTLineDraw starts at the
+  // line origin, so glyphs with side bearing (SF Symbols carry ~1.5px) drew
+  // off center. Move the ink to the middle of the measured width.
+  text->ink_shift = text->font.typographical_width
+                    ? 0.f
+                    : (text->width - ink_width) / 2.f - ink_x;
 
   CFRelease(string);
   CFRelease(attr_string);
@@ -140,6 +149,7 @@ void text_init(struct text* text) {
   text->highlight = false;
   text->has_const_width = false;
   text->custom_width = 0;
+  text->ink_shift = 0.f;
   text->padding_left = 0;
   text->padding_right = 0;
   text->y_offset = 0;
@@ -345,7 +355,8 @@ void text_draw(struct text* text, CGContextRef context) {
 
     CGRect bounds = shadow_get_bounds(&text->shadow, text->bounds);
     CGContextSetTextPosition(context,
-                             bounds.origin.x + text->padding_left,
+                             bounds.origin.x + text->padding_left
+                             + text->ink_shift,
                              bounds.origin.y + text->y_offset     );
     CTLineDraw(text->line.line, context);
   }
@@ -355,7 +366,7 @@ void text_draw(struct text* text, CGContextRef context) {
 
   CGContextSetTextPosition(context,
                            text->bounds.origin.x + text->padding_left
-                           - text->scroll,
+                           + text->ink_shift - text->scroll,
                            text->bounds.origin.y + text->y_offset    );
   CTLineDraw(text->line.line, context);
   CGContextRestoreGState(context);

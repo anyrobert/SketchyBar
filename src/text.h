@@ -25,6 +25,8 @@ struct text {
   uint32_t scroll_duration;
   float scroll;
   float width;
+  // Shift from the line origin that centers the glyph ink in text->width.
+  float ink_shift;
 
   CGRect bounds;
 
